@@ -1,71 +1,60 @@
-# TCC
-Sistema de ETL para Gestão de Projetos com automação e integração entre diversas ferramentas (ProjectLibre, Streamlit, gerenciamento de pastas) 
-### Definições
+# Automação de Pipelines de Dados na Gestão de Projetos
 
-1. **Mapeamento dos dados atualmente**
+Solução automatizada em Python (ETL) para extração, padronização e consolidação de cronogramas nos formatos `.pod` (ProjectLibre) e `.xml` (MSPDI), desenvolvida para eliminar o tratamento manual de dados no Escritório de Gestão de Projetos (PMO) de uma indústria de alimentos sob abordagem preditiva (cascata).
 
-**• Organização das pastas  
-• Cronogramas .xml**  
-• *Excel de controle do BSC de atividades do P&D (Futuro)*  
-• *Excel de notas do BSC de Marketing (Futuro)*
+O pipeline realiza o *parsing* direto de arquivos binários `.pod` sem dependência de Java (JVM) ou bibliotecas externas como MPXJ, estrutura bases relacionais planas em `.csv`, calcula os indicadores mensais do Balanced Scorecard (**ICPP**, **IPP** e **IAP**) e os disponibiliza em um dashboard interativo.
 
-2. **Definição dos Requisitos Funcionais**  
-• Ser capaz de percorrer as diversas pastas que separam os projetos.  
-• Identificar quais tiveram modificações desde a ultima vez que rodou. *(futuro)*  
-• Identificar automaticamente status do projeto de acordo com qual pasta ele se encontra. *(futuro)*  
-• Extrair o conteudo de dentro dos .xml's/.pod's.  
-• Comparar com a ultima versão para analisar o que teve de alteração. *(futuro)*  
-• Gerar um arquivo com essas alterações tratadas. (CSV)  
-• Exibir as informações do Banco em um BI dinamico.
+---
 
-3. **Configuração do ambiente**  
-• Python  
-• Pandas  
-• CSV
-• os  
-• xml.etree.ElementTree  
+## Arquitetura e Fluxo do Pipeline
 
-### Códigos e Documentação
-1. **Script de Extração**  
-• **[Código]** Desenvolver a função que monitora a pasta de arquivos de projeto. *(varredura recursiva implementada; monitoramento contínuo é futuro)*  
-• **[Código]** Desenvolver geração de dados sinteticos para testes  
-• **[Código]** Criar um módulo de validação (Script que verifica se algum dado de projeto ficou de fora da automação). *(futuro)*  
-• **[Código]** Criar um módulo de excessões de erros. *(parcial: registro em log e tratamento por arquivo)*  
-• **[Código]** Criar o Módulo de extração dos dados.  
+O processamento divide-se em três etapas sequenciais operadas de forma modular:
 
-2. **Script de Transformação**  
-• **[Código]** Limpar dados e padronizar.  
-• **[Código]** Criar o Módulo de compilação dos dados.  
-• **[Documentação]** Escrita da Introdução e Justificativa (por que automatizar o PMO?).  
-• **[Documentação]** Levantamento do Referencial Teórico (Agile, Governança de Dados, Python no BI).  
-• **[Documentação]**  Descrição da Metodologia e arquitetura do sistema (Diagrama de Fluxo de Dados).  
+1. **Extração (`src/extraction/extracao.py`):** realiza varredura recursiva nos diretórios `data/raw` e `data/synthetic`. Nos arquivos binários `.pod`, isola o bloco XML embutido por meio da leitura direta de fluxos de bytes (*byte streams*) a partir da assinatura `<Project xmlns="http://schemas.microsoft.com/project">`, descartando o cabeçalho da JVM. Datas e durações MSPDI (ex.: `PT16H0M0S`) são normalizadas em dias úteis (jornada padrão de 8 horas) e consolidadas em `data/processed/consolidado_projetos.csv`.
+2. **Cálculo e Consolidação (`src/bsc/`):**
+   * `bsc_previsto.py`: distribui proporcionalmente os pesos das atividades ao longo dos meses por sobreposição de dias úteis (*overlap days*).
+   * `bsc_realizado.py`: apura o avanço físico ponderado pela duração das tarefas (a partir do próprio cronograma ou de planilha auxiliar opcional).
+   * `bsc_cons.py`: consolida os indicadores **ICPP**, **IPP** e **IAP** até a data de referência de cada projeto.
+3. **Visualização Analítica (`src/dashboard/app.py`):** consome os arquivos `.csv` gerados e exibe os indicadores gerenciais em uma aplicação web interativa construída com Streamlit e Altair.
 
-### Desenvolvimento da ferramenta de Business Intelligence
-1. **Mockup básico do Dashboard**  
-• **[Código]** Pull de informações do Banco de dados.  
-• **[Código]** Implementação dos filtros dinâmicos (por projeto, por status, por data).  
-• **[Código]** Integração dos gráficos (Plotly ou Altair) com o motor Python.  
-• **[Documentação]** Capturas de tela e descrição das funcionalidades da interface.  
+---
 
-### Testes e Validação de Resultados  
-• **[Documentação]** Explicar como foi desenvolver os dados sinteticos e como eles se encaixam na realidade.  
-• **[Documentação]** Testes de estresse (carregar +30 arquivos).  
-• **[Documentação]** Comparativo de Tempo: quanto tempo levava o processo manual vs. o automatizado?  
-• **[Documentação]** Elaboração de um quadro comparativo: "Esforço Humano Mensal (Manual) vs. Esforço de Manutenção (Automatizado)".  
-• **[Análise]** Coleta de feedbacks (pode ser uma simulação de "validação com stakeholders").  
-• **[Documentação]** Escrita do capítulo de "Resultados e Discussão".  
+## Estrutura do Repositório
 
-### Finalização e Revisão
-• **[Documentação]** Escrita da Conclusão (limitações do projeto e melhorias futuras como por exemplo a escalabilidade e integração com ferramentas como  o TOTVS Fluig).  
-• **[Documentação]** Formatação ABNT (referências, sumário, figuras).  
-• **[Documentação]** Revisão ortográfica e lógica do texto.  
-• **[Documentação]** Preparação dos slides para a banca.
+```text
+├── data/
+│   ├── raw/            # Cronogramas-modelo de entrada (.xml e .pod)
+│   ├── synthetic/      # Cronogramas sintéticos gerados para testes
+│   └── processed/      # Bases consolidadas e indicadores em .csv
+├── docs/               # Documentação técnica e diagramas
+├── src/
+│   ├── bsc/            # Cálculo de previsto, realizado e consolidação (ICPP, IPP, IAP)
+│   ├── dashboard/      # Interface web interativa (Streamlit + Altair)
+│   ├── extraction/     # Extração e parsing de arquivos .pod e .xml
+│   ├── generator/      # Gerador de cronogramas sintéticos para validação
+│   └── main.py         # Orquestrador do pipeline ETL
+├── tests/              # Testes unitários automatizados das regras de negócio
+└── requirements.txt    # Dependências do ambiente Python
+```
 
-## Como preparar e executar
+---
+
+## Tecnologias Utilizadas
+
+* **Python 3.11+**
+* **`xml.etree.ElementTree`** (nativa): navegação e extração da árvore hierárquica XML dos cronogramas.
+* **Pandas**: tratamento tabular, limpeza, rateio temporal e consolidação das bases em CSV.
+* **Streamlit & Altair**: construção do dashboard interativo e dos gráficos declarativos.
+* **`unittest`** (nativa): validação automatizada das regras de cálculo dos indicadores.
+* **OpenPyXL** *(opcional)*: leitura de planilhas Excel auxiliares de acompanhamento no cálculo do BSC realizado.
+
+---
+
+## Como Preparar e Executar
 
 Execute os comandos abaixo no PowerShell, a partir da raiz do repositório.
 
-### Preparar o ambiente (uma vez)
+### 1. Preparar o ambiente (uma vez)
 
 ```powershell
 py -m venv .venv
@@ -74,49 +63,45 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Se o PowerShell bloquear a ativação do ambiente, use diretamente `.\.venv\Scripts\python.exe` no lugar de `python` nos comandos a seguir.
+Se o PowerShell bloquear a ativação do ambiente virtual, utilize diretamente `.\.venv\Scripts\python.exe` no lugar de `python` nos comandos seguintes.
 
-### Gerar cronogramas sintéticos
+### 2. Gerar cronogramas sintéticos
 
 ```powershell
 python .\src\generator\synthetic_generator.py
 ```
 
-Por padrão, gera cinco XMLs usando `data/raw/Cronograma Completo XML.xml`, grava-os em `data/synthetic` e acrescenta código, nome e data de abertura a `data/processed/lista_mestre_projetos.csv`. Para definir a quantidade e obter resultados repetíveis:
+Por padrão, gera cinco arquivos `.xml` a partir de `data/raw/Cronograma Completo XML.xml`, grava-os em `data/synthetic` e registra código, nome e data de abertura em `data/processed/lista_mestre_projetos.csv`. Para definir a quantidade e obter resultados reprodutíveis:
 
 ```powershell
 python .\src\generator\synthetic_generator.py --count 5 --seed 123
 ```
 
-Para usar outro modelo, pasta de saída ou arquivo da lista mestre:
+Para especificar outro modelo, pasta de saída ou lista mestre:
 
 ```powershell
 python .\src\generator\synthetic_generator.py "data\raw\Cronograma Modelo XML.xml" --count 5 --output-dir "data\synthetic" --master-list "data\processed\lista_mestre_projetos.csv" --seed 123
 ```
 
-Use `--no-noise` para gerar o progresso sem atrasos aleatórios. Consulte todas as opções com:
+Use `--no-noise` para gerar o progresso sem atrasos aleatórios ou consulte todas as opções com `python .\src\generator\synthetic_generator.py --help`.
 
-```powershell
-python .\src\generator\synthetic_generator.py --help
-```
+* **Lógica de geração:** lotes com pelo menos três cronogramas distribuem projetos nos estágios inicial (15–30% das tarefas), intermediário (40–65%) e final (75–95%), preservando hierarquia, dependências, calendários, recursos, linhas de base e recalculando o progresso ponderado das atividades-resumo.
 
-Cada lote com pelo menos três cronogramas inclui projetos no início, no meio e no fim do progresso. O corte é escolhido dentro de faixas diferentes para cada estágio, sem reutilizar uma atividade de corte no mesmo lote: início (15–30% das tarefas), meio (40–65%) e fim (75–95%). As tarefas antes do corte ficam em 100%, uma tarefa fica parcialmente concluída e todas as tarefas depois ficam em 0%; assim, projetos no início não recebem progresso artificial nas atividades finais. As atividades-resumo refletem o progresso ponderado das tarefas descendentes.
+### 3. Extração e Cálculo dos Indicadores BSC
 
-Cada XML sintético recebe um nome de projeto único e uma data de abertura aleatória, preservada em `data/processed/lista_mestre_projetos.csv` junto ao código do arquivo. O `StartDate` do projeto e as datas do cronograma são deslocados pelo mesmo número de semanas, mantendo a duração e os dias da semana do modelo. O dashboard associa o código e a abertura ao projeto pelo nome.
-
-Os XMLs gerados mantêm os metadados essenciais do projeto e os campos das tarefas usados pela extração e pelo ProjectLibre. A hierarquia, dependências, calendários, recursos, linhas de base e percentuais são preservados; as datas `Start`/`Finish` mantêm os intervalos do modelo, deslocados junto à nova data de abertura. Dados redundantes de distribuição temporal dos recursos são omitidos, mas as alocações, unidades, trabalho e datas dos recursos permanecem. Os códigos gerados começam com duas letras aleatórias (por exemplo, `AB-001-26`).
-
-### Extração e BSC
-
-Depois de gerar (ou atualizar) os cronogramas, extraia os XMLs de `data/raw` e `data/synthetic`:
+Para executar apenas a extração dos cronogramas de `data/raw` e `data/synthetic`:
 
 ```powershell
 python .\src\main.py
 ```
 
-O comando atualiza `data/processed/arquivos_xml.csv` e `data/processed/consolidado_projetos.csv`. A lista mestre gerada junto aos cronogramas é um arquivo separado e não é sobrescrita pela extração.
+Para executar a extração e todas as etapas de cálculo do BSC de uma só vez:
 
-Calcule os indicadores BSC previsto e realizado e consolide ICPP, IPP e IAP:
+```powershell
+python .\src\main.py --completo
+```
+
+Caso deseje executar cada módulo do BSC separadamente:
 
 ```powershell
 python .\src\bsc\bsc_previsto.py calculate
@@ -124,44 +109,53 @@ python .\src\bsc\bsc_realizado.py calculate
 python .\src\bsc\bsc_cons.py calculate
 ```
 
-Para executar extração e as três etapas BSC de uma só vez:
+Para informar uma planilha Excel auxiliar com percentuais realizados (requer `openpyxl`):
 
 ```powershell
-python .\src\main.py --completo
+python .\src\bsc\bsc_realizado.py calculate --input-excel "caminho\para\arquivo.xlsx"
 ```
 
-Os comandos usam `data/processed/consolidado_projetos.csv` como entrada e gravam os resultados em `data/processed`. O BSC realizado usa os percentuais extraídos dos cronogramas. Se quiser fornecer uma planilha com percentuais realizados, instale também `openpyxl` (`python -m pip install openpyxl`) e informe-a com `--input-excel \"caminho\\para\\arquivo.xlsx\"` (a planilha afeta apenas o BSC realizado; ICPP, IPP e IAP usam os percentuais do cronograma).
+*(Nota: a planilha auxiliar afeta apenas o cálculo do BSC realizado; os indicadores ICPP, IPP e IAP utilizam os percentuais extraídos dos cronogramas.)*
 
-Por exemplo:
-
-```powershell
-python .\src\bsc\bsc_realizado.py calculate --input-excel \"caminho\\para\\arquivo.xlsx\"
-```
-
-#### Indicadores ICPP, IPP e IAP (`bsc_cons.py`)
+#### Indicadores Consolidados (`bsc_cons.py`)
 
 | Arquivo gerado | Conteúdo |
 |---|---|
-| `indicador_icpp.csv` | ICPP por projeto e mês (realizado acumulado / previsto acumulado) e ∆AV |
-| `indicador_atividades_mensal.csv` | Atividades previstas x realizadas por projeto e mês |
-| `indicador_ipp.csv` | IPP por mês: projetos conformes / projetos ativos x 100 |
-| `indicador_iap.csv` | IAP por setor e mês: atividades concluídas / previstas x 100 |
+| `indicador_icpp.csv` | **ICPP** por projeto e mês ($P_{real} / P_{prev}$) e variação de avanço físico ($\Delta AV$) |
+| `indicador_atividades_mensal.csv` | Quantidade de atividades previstas vs. realizadas por projeto e mês |
+| `indicador_ipp.csv` | **IPP** por mês: projetos conformes / projetos ativos $\times 100$ |
+| `indicador_iap.csv` | **IAP** por setor e mês: atividades concluídas / previstas $\times 100$ |
 
-Regras adotadas (constantes no topo de `bsc_cons.py`):
+**Regras de apuração adotadas:**
 
-1. Atividade prevista no mês *m*: o **término** cai em *m* e já venceu em relação à data de referência do projeto.
-2. Atividade realizada: atividade prevista com 100% de conclusão (o cronograma é uma fotografia; não há data real de conclusão).
-3. Data de referência: `--data-referencia AAAA-MM-DD` (comum a todos) ou, se omitida, inferida por projeto (último término concluído ou último início em andamento). Meses posteriores não são avaliados. O mês da data de referência é marcado como parcial (`MesParcial`) no ICPP, e o dashboard usa o último mês completo como situação atual.
-4. IAP considera setores internos; ficam de fora "Cliente", atividades sem recurso e a linha-resumo do projeto. Uma atividade com mais de um setor conta para cada um.
+1. **Atividade prevista no mês *m*:** tarefa cujo término programado ocorre em *m* e já venceu em relação à data de referência do projeto.
+2. **Atividade realizada:** atividade prevista com 100% de conclusão registrada na fotografia do cronograma.
+3. **Data de referência:** informada via `--data-referencia AAAA-MM-DD` (comum a todos) ou inferida automaticamente por projeto (último término concluído ou último início em andamento). O mês da data de referência é sinalizado como parcial (`MesParcial`) no ICPP, e o dashboard exibe o último mês completo como posição atual.
+4. **Escopo do IAP:** considera apenas setores internos; exclui o recurso `"Cliente"`, atividades sem recurso atribuído e linhas-resumo. Tarefas compartilhadas entre múltiplos setores contabilizam para cada setor envolvido.
 
-Para executar os testes das regras: `python -m unittest discover -s tests -v`.
+### 4. Testes Automatizados
 
-### Dashboard Streamlit
+Para validar as regras de cálculo dos indicadores:
 
-Com os CSVs atualizados, inicie o dashboard a partir da raiz do repositório:
+```powershell
+python -m unittest discover -s tests -v
+```
+
+### 5. Dashboard Interativo (Streamlit)
+
+Com os arquivos `.csv` atualizados em `data/processed`, inicie a aplicação a partir da raiz do repositório:
 
 ```powershell
 python -m streamlit run .\src\dashboard\app.py
 ```
 
-O menu lateral contém telas para a lista mestre/visão geral, gráficos, cronogramas, atividades mensais, comparação BSC e indicadores (ICPP, IPP e IAP). Para atualizar os dados exibidos após uma nova geração, execute `python .\src\main.py --completo` antes de reiniciar ou atualizar o dashboard.
+O painel disponibiliza seis telas de análise: **Lista Mestre**, **Gráficos**, **Projetos (Cronograma)**, **Atividades Mensais**, **BSC (Previsto x Realizado)** e **Indicadores (ICPP, IPP e IAP)**.
+
+---
+
+## Limitações Conhecidas e Trabalhos Futuros
+
+* **Data real de conclusão:** os cronogramas extraídos não registram a data efetiva de término das tarefas, fazendo com que IPP e IAP avaliem a conclusão das atividades vencidas sem distinguir entregas no prazo de entregas concluídas com atraso.
+* **Processamento em lote:** a cada execução completa, todos os arquivos de entrada são reprocessados; a detecção incremental de arquivos modificados está prevista como evolução futura.
+* **Correspondência textual:** o cruzamento com planilhas auxiliares de acompanhamento exige correspondência exata por código WBS ou nome da atividade.
+* **Integrações corporativas:** integração futura com ferramentas de fluxo de trabalho e BI corporativo (como TOTVS Fluig e Power BI) e unificação das etapas em processo único para reduzir o tempo de inicialização das bibliotecas.
