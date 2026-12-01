@@ -9,9 +9,11 @@ from .generation import generate_synthetic_xml
 from .project_metadata import (
     append_master_project,
     generate_opening_date,
+    generate_project_metadata,
     generate_project_name,
     latest_master_sequence,
     read_master_projects,
+    write_master_projects,
 )
 
 DEFAULT_MASTER_LIST_PATH = (
@@ -33,6 +35,52 @@ def get_max_sequence(output_dir, master_list_path=None):
         max_sequence = max(max_sequence, latest_master_sequence(master_list_path))
     return max_sequence
 
+def _backfill_master_metadata(master_path, output_dir, rng):
+    projects = read_master_projects(master_path)
+    updated = False
+    for project_index, project in enumerate(projects):
+        if all(project.get(column) for column in (
+            'Mercado',
+            'Marca',
+            'Categoria',
+            'Responsável',
+            'Conclusão Briefing',
+            'Prazo Original',
+        )):
+            continue
+
+        project_path = Path(output_dir) / f"{project['Código']}.xml"
+        if not project_path.is_file():
+            continue
+        root = ET.parse(project_path).getroot()
+        finish_text = root.findtext('{http://schemas.microsoft.com/project}FinishDate')
+        opening_text = project.get('Data Abertura')
+        if not finish_text or not opening_text:
+            continue
+
+        planned_finish = datetime.fromisoformat(finish_text)
+        opening_date = datetime.fromisoformat(opening_text)
+        completion = float(
+            root.findtext(
+                ".//{http://schemas.microsoft.com/project}Task/{http://schemas.microsoft.com/project}PercentComplete",
+                default="0",
+            )
+        )
+        metadata = generate_project_metadata(
+            rng,
+            opening_date,
+            planned_finish,
+            overdue=completion < 100 and planned_finish.date() < datetime.now().date(),
+            project_index=project_index,
+        )
+        for column, value in metadata.items():
+            if not project.get(column):
+                project[column] = value
+        updated = True
+
+    if updated:
+        write_master_projects(master_path, projects)
+
 def create_synthetic_dataset(
     source_xml, output_dir, count, seed=None, noise=True, master_list_path=None
 ):
@@ -50,8 +98,16 @@ def create_synthetic_dataset(
     if not source_start_text:
         raise ValueError('O modelo XML precisa ter a tag StartDate do projeto.')
     source_start = datetime.fromisoformat(source_start_text)
+    source_finish_text = source_root.findtext(
+        '{http://schemas.microsoft.com/project}FinishDate'
+    )
+    if not source_finish_text:
+        raise ValueError('O modelo XML precisa ter a tag FinishDate do projeto.')
+    source_finish = datetime.fromisoformat(source_finish_text)
 
     master_path = Path(master_list_path) if master_list_path else DEFAULT_MASTER_LIST_PATH
+    metadata_rng = random.Random(seed)
+    _backfill_master_metadata(master_path, output_dir, metadata_rng)
     existing_projects = read_master_projects(master_path)
     existing_names = {project['Projeto'] for project in existing_projects}
 
@@ -78,6 +134,7 @@ def create_synthetic_dataset(
         project_name = generate_project_name(rng, existing_names)
         existing_names.add(project_name)
         opening_date = generate_opening_date(source_start, rng)
+        planned_finish = source_finish + (opening_date - source_start)
 
         generate_synthetic_xml(
             source_xml,
@@ -88,7 +145,19 @@ def create_synthetic_dataset(
             noise,
             opening_date=opening_date,
         )
-        append_master_project(master_path, project_code, project_name, opening_date)
+        metadata = generate_project_metadata(
+            metadata_rng,
+            opening_date,
+            planned_finish,
+            overdue=(
+                progress_stage != 'complete'
+                and planned_finish.date() < datetime.now().date()
+            ),
+            project_index=current_sequence - 1,
+        )
+        append_master_project(
+            master_path, project_code, project_name, opening_date, metadata
+        )
 
         print(
             f'Gerado: {output_filename} | Estágio: {progress_stage} | '
