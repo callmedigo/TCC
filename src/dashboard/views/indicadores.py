@@ -56,7 +56,7 @@ def icpp_tab(icpp: pd.DataFrame) -> None:
         )
         values = (
             alt.Chart(chart_data)
-            .mark_text(align="left", baseline="middle", dx=4)
+            .mark_text(align="left", baseline="middle", dx=4, color="white")
             .encode(
                 x="ICPP:Q",
                 y=alt.Y("Projeto:N", sort="-x"),

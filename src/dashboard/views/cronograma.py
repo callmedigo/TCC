@@ -36,7 +36,7 @@ def show() -> None:
     resumo = overview[overview["Projeto"] == selected_project]
     resumo = resumo.iloc[0] if not resumo.empty else None
 
-    c1, c2, c3, c4, c5, c6 = st.columns([1.1, 0.8, 0.8, 1.1, 1.3, 1.1])
+    c1, c2, c3, c4, c5, c6 = st.columns([0.9, 1.3, 1.1, 1.0, 1.1, 1.0])
     for column, label, value in (
         (c1, "Código", get_info("Código", projeto_info)),
         (c2, "Mercado", get_info("Mercado", projeto_info)),

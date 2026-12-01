@@ -106,7 +106,7 @@ def show() -> None:
                     legend=None,
                 ),
                 tooltip=["Status", "Quantidade"]
-            ).properties(height=300)
+            ).properties(height=260)
             text_status = chart_status.mark_text(
                 align="center", baseline="bottom", dy=-6, color="white", size=16
             ).encode(text="Quantidade:Q")
@@ -126,7 +126,7 @@ def show() -> None:
                     y=alt.Y("Quantidade:Q", title=""),
                     color=alt.Color("Condição_Prazo:N", scale=alt.Scale(domain=domain, range=range_), legend=None),
                     tooltip=["Status", "Condição_Prazo", "Quantidade"]
-                ).properties(height=300)
+                ).properties(height=260)
                 text_prazo = alt.Chart(df_prazo).mark_text(
                     align="center",
                     baseline="bottom",
