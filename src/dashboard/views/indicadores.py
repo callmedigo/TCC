@@ -26,11 +26,68 @@ def icpp_tab(icpp: pd.DataFrame) -> None:
         Situação=[_situacao(v, p) for v, p in zip(latest["ICPP"], latest["MesParcial"])]
     )
     latest = latest.sort_values(["MesParcial", "ICPP"])
+    chart_data = latest.dropna(subset=["ICPP"]).copy()
+    if not chart_data.empty:
+        st.subheader("ICPP por projeto — situação mais recente")
+        chart_data["Conformidade"] = chart_data["ICPP"].ge(1.0).map(
+            {True: "Conforme", False: "Abaixo da meta"}
+        )
+        bars = (
+            alt.Chart(chart_data)
+            .mark_bar()
+            .encode(
+                x=alt.X("ICPP:Q", title="ICPP", scale=alt.Scale(domainMin=0)),
+                y=alt.Y(
+                    "Projeto:N",
+                    sort="-x",
+                    title=None,
+                    axis=alt.Axis(labelLimit=280),
+                ),
+                color=alt.Color(
+                    "Conformidade:N",
+                    title="Meta",
+                    scale=alt.Scale(
+                        domain=["Conforme", "Abaixo da meta"],
+                        range=["#2ECC71", "#E74C3C"],
+                    ),
+                ),
+                tooltip=["Projeto", "ICPP", "Situação"],
+            )
+        )
+        values = (
+            alt.Chart(chart_data)
+            .mark_text(align="left", baseline="middle", dx=4)
+            .encode(
+                x="ICPP:Q",
+                y=alt.Y("Projeto:N", sort="-x"),
+                text=alt.Text("ICPP:Q", format=".2f"),
+            )
+        )
+        target = (
+            alt.Chart(pd.DataFrame({"ICPP": [1.0]}))
+            .mark_rule(color="#E74C3C", strokeDash=[4, 4])
+            .encode(x="ICPP:Q")
+        )
+        st.altair_chart(
+            (bars + target + values).properties(
+                height=max(180, 34 * len(chart_data))
+            ),
+            width="stretch",
+        )
+
     st.dataframe(
         latest[["Projeto", "Month", "DataReferencia", "PrevistoAcumulado", "RealizadoAcumulado", "ICPP", "Situação", "MesParcial"]]
         .rename(columns={"Month": "Mês", "DataReferencia": "Data de referência", "MesParcial": "Mês parcial"}),
         hide_index=True,
         use_container_width=True,
+        column_config={
+            "PrevistoAcumulado": st.column_config.NumberColumn(
+                "Previsto Acumulado (%)", format="%.1f"
+            ),
+            "RealizadoAcumulado": st.column_config.NumberColumn(
+                "Realizado Acumulado (%)", format="%.1f"
+            ),
+        },
     )
 
     selected = st.multiselect("Projetos no gráfico", projects, default=projects[:3])

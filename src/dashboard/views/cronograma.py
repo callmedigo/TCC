@@ -4,6 +4,8 @@ from src.dashboard.data import build_project_overview, build_timeline, load_dash
 st.set_page_config(layout="wide")
 
 def show() -> None:
+    st.title("Projetos")
+
     try:
         projects, _, _ = load_dashboard_data()
     except (FileNotFoundError, ValueError) as error:
@@ -15,9 +17,10 @@ def show() -> None:
         st.info("Nenhum projeto foi encontrado em consolidado_projetos.csv.")
         return
 
-    filtro_coluna, _ = st.columns([2, 1])
-    with filtro_coluna:
-        selected_project = st.selectbox("Nome do Projeto", project_names, label_visibility="visible")
+    with st.container(border=True):
+        filtro_coluna, _ = st.columns([2, 1])
+        with filtro_coluna:
+            selected_project = st.selectbox("Nome do Projeto", project_names, label_visibility="visible")
 
     projeto_info = projects[projects["Projeto"] == selected_project].iloc[0] if not projects[projects["Projeto"] == selected_project].empty else None
 
@@ -25,7 +28,7 @@ def show() -> None:
         if df_row is None or coluna not in df_row or pd.isna(df_row[coluna]):
             return default
         value = df_row[coluna]
-        if coluna == "Abertura Briefing" or isinstance(value, pd.Timestamp):
+        if coluna in {"Abertura Briefing", "Conclusão Briefing", "Prazo Original"} or isinstance(value, pd.Timestamp):
             return pd.to_datetime(value).strftime("%d/%m/%Y")
         return str(value)
 
@@ -33,22 +36,32 @@ def show() -> None:
     resumo = overview[overview["Projeto"] == selected_project]
     resumo = resumo.iloc[0] if not resumo.empty else None
 
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("Código", get_info("Código", projeto_info))
-    c2.metric("Mercado", get_info("Mercado", projeto_info))
-    c3.metric("Marca", get_info("Marca", projeto_info))
-    c4.metric("Responsável", get_info("Responsável", projeto_info))
-    c5.metric("Status", get_info("Status", resumo))
-    c6.metric("Categoria de Projeto", get_info("Categoria", projeto_info))
+    c1, c2, c3, c4, c5, c6 = st.columns([1.1, 0.8, 0.8, 1.1, 1.3, 1.1])
+    for column, label, value in (
+        (c1, "Código", get_info("Código", projeto_info)),
+        (c2, "Mercado", get_info("Mercado", projeto_info)),
+        (c3, "Marca", get_info("Marca", projeto_info)),
+        (c4, "Responsável", get_info("Responsável", projeto_info)),
+        (c5, "Status", get_info("Status", resumo)),
+        (c6, "Categoria", get_info("Categoria", projeto_info)),
+    ):
+        with column:
+            with st.container(border=True):
+                st.metric(label, value)
 
     st.write("")
-    c7, c8, c9, c10, c11, c12 = st.columns(6)
-    c7.metric("Abertura Briefing", get_info("Abertura Briefing", projeto_info))
-    c8.metric("Conclusão Briefing", get_info("Conclusão Briefing", projeto_info))
-    c9.metric("Prazo Original", get_info("Prazo Original", projeto_info))
-    c10.metric("Desvio em dias", get_info("Desvio", projeto_info, "0"))
-    c11.metric("Conclusão Prevista", get_info("Término", resumo))
-    c12.metric("% Progresso", f"{get_info('Progresso (%)', resumo, '0')}%")
+    c7, c8, c9, c10, c11, c12 = st.columns([1.3, 1.3, 1.1, 0.8, 1.3, 0.8])
+    for column, label, value in (
+        (c7, "Abertura Briefing", get_info("Abertura Briefing", projeto_info)),
+        (c8, "Conclusão Briefing", get_info("Conclusão Briefing", projeto_info)),
+        (c9, "Prazo Original", get_info("Prazo Original", projeto_info)),
+        (c10, "Desvio (dias)", get_info("Desvio", resumo, "0")),
+        (c11, "Conclusão Prevista", get_info("Término", resumo)),
+        (c12, "Progresso", f"{get_info('Progresso (%)', resumo, '0')}%"),
+    ):
+        with column:
+            with st.container(border=True):
+                st.metric(label, value)
 
     st.divider()
 
@@ -90,6 +103,11 @@ def show() -> None:
         hide_index=True,
         width="stretch",
         column_config={
+            "Atividade": st.column_config.TextColumn("Atividade", width="medium"),
+            "Responsável": st.column_config.TextColumn("Responsável", width="medium"),
+            "Inicio": st.column_config.TextColumn("Início", width="small"),
+            "Fim": st.column_config.TextColumn("Fim", width="small"),
+            "Status Atividade": st.column_config.TextColumn("Status Atividade", width="medium"),
             "% Completo": st.column_config.ProgressColumn(
                 "% Completo", 
                 min_value=0, 
