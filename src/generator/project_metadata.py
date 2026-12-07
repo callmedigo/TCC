@@ -3,7 +3,22 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import random
 
-MASTER_LIST_COLUMNS = ('Código', 'Projeto', 'Data Abertura')
+MASTER_LIST_COLUMNS = (
+    'Código',
+    'Projeto',
+    'Data Abertura',
+    'Mercado',
+    'Marca',
+    'Categoria',
+    'Responsável',
+    'Conclusão Briefing',
+    'Prazo Original',
+)
+MASTER_LIST_REQUIRED_COLUMNS = ('Código', 'Projeto', 'Data Abertura')
+MARKETS = ('Mercado Interno', 'Exportação', 'Food Service (B2B)')
+BRANDS = ('Sabor & Vida', 'VitaSnack', 'DoceCampo', 'NaturaMix')
+CATEGORIES = ('Biscoitos', 'Snacks', 'Confeitos', 'Saudáveis')
+PROJECT_OWNERS = ('Ana Silva', 'Carlos Mendes', 'Mariana Costa')
 PROJECT_NAME_PARTS = (
     'Aurora',
     'Horizonte',
@@ -30,7 +45,7 @@ def read_master_projects(master_list_path):
 
     with path.open('r', encoding='utf-8-sig', newline='') as master_file:
         reader = csv.DictReader(master_file)
-        missing_columns = set(MASTER_LIST_COLUMNS) - set(reader.fieldnames or ())
+        missing_columns = set(MASTER_LIST_REQUIRED_COLUMNS) - set(reader.fieldnames or ())
         if missing_columns:
             missing = ', '.join(sorted(missing_columns))
             raise ValueError(
@@ -53,28 +68,50 @@ def generate_opening_date(source_start, rng):
     """Escolhe uma data em outra semana do ano, preservando o dia da semana do modelo."""
     return source_start + timedelta(weeks=rng.randint(0, 51))
 
-def append_master_project(master_list_path, project_code, project_name, opening_date):
+def generate_project_metadata(rng, opening_date, planned_finish, overdue, project_index=0):
+    original_deadline = planned_finish
+    if overdue:
+        original_deadline -= timedelta(days=rng.randint(7, 30))
+    briefing_completion = opening_date + timedelta(days=rng.randint(7, 21))
+    return {
+        'Mercado': MARKETS[project_index % len(MARKETS)],
+        'Marca': BRANDS[project_index % len(BRANDS)],
+        'Categoria': CATEGORIES[project_index % len(CATEGORIES)],
+        'Responsável': PROJECT_OWNERS[project_index % len(PROJECT_OWNERS)],
+        'Conclusão Briefing': briefing_completion.date().isoformat(),
+        'Prazo Original': original_deadline.date().isoformat(),
+    }
+
+def write_master_projects(master_list_path, projects):
     path = Path(master_list_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    extra_columns = {
+        column
+        for project in projects
+        for column in project
+        if column not in MASTER_LIST_COLUMNS
+    }
+    columns = [*MASTER_LIST_COLUMNS, *sorted(extra_columns)]
+    with path.open('w', encoding='utf-8-sig', newline='') as master_file:
+        writer = csv.DictWriter(master_file, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(projects)
+
+def append_master_project(
+    master_list_path, project_code, project_name, opening_date, metadata=None
+):
+    path = Path(master_list_path)
     existing_projects = read_master_projects(path)
     if any(project['Código'] == project_code for project in existing_projects):
         raise ValueError(f'O código {project_code} já existe na lista mestre {path}.')
 
-    needs_header = not path.exists() or path.stat().st_size == 0
-    columns = MASTER_LIST_COLUMNS
-    if not needs_header:
-        with path.open('r', encoding='utf-8-sig', newline='') as master_file:
-            columns = csv.DictReader(master_file).fieldnames
-    with path.open('a', encoding='utf-8-sig', newline='') as master_file:
-        writer = csv.DictWriter(master_file, fieldnames=columns)
-        if needs_header:
-            writer.writeheader()
-        writer.writerow({
-            'Código': project_code,
-            'Projeto': project_name,
-            'Data Abertura': opening_date.date().isoformat(),
-            **{column: '' for column in columns if column not in MASTER_LIST_COLUMNS},
-        })
+    existing_projects.append({
+        'Código': project_code,
+        'Projeto': project_name,
+        'Data Abertura': opening_date.date().isoformat(),
+        **(metadata or {}),
+    })
+    write_master_projects(path, existing_projects)
 
 def latest_master_sequence(master_list_path):
     sequence = 0

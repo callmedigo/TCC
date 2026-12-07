@@ -40,18 +40,19 @@ def show() -> None:
         st.info("Não há atividades em aberto nos cronogramas carregados.")
         return
 
-    f_col1, f_col2, f_col3, f_col4 = st.columns(4)
-    with f_col1:
-        projetos_lista = ["Todos"] + sorted(activities["Projeto"].dropna().unique().tolist())
-        selected_projeto = st.selectbox("Nome Projeto", projetos_lista)
-    with f_col2:
-        recursos_lista = ["Todos"] + sorted(activities["Recursos"].dropna().unique().tolist())
-        selected_recurso = st.selectbox("Setor Responsável", recursos_lista)
-    with f_col3:
-        months = sorted(activities["Inicio"].dt.strftime("%Y-%m").dropna().unique().tolist())
-        selected_month = st.selectbox("Prazo (Mês de Início)", ["Todos", *months])
-    with f_col4:
-        selected_marca = st.selectbox("Marca", ["Todos"])
+    with st.container(border=True):
+        f_col1, f_col2, f_col3, f_col4 = st.columns(4)
+        with f_col1:
+            projetos_lista = ["Todos"] + sorted(activities["Projeto"].dropna().unique().tolist())
+            selected_projeto = st.selectbox("Nome Projeto", projetos_lista)
+        with f_col2:
+            recursos_lista = ["Todos"] + sorted(activities["Recursos"].dropna().unique().tolist())
+            selected_recurso = st.selectbox("Setor Responsável", recursos_lista)
+        with f_col3:
+            months = sorted(activities["Inicio"].dt.strftime("%Y-%m").dropna().unique().tolist())
+            selected_month = st.selectbox("Prazo (Mês de Início)", ["Todos", *months])
+        with f_col4:
+            selected_marca = st.selectbox("Marca", ["Todos"])
 
     df_filtrado = activities.copy()
     if selected_projeto != "Todos":
@@ -68,10 +69,15 @@ def show() -> None:
     atividades_proximas = len(df_filtrado[(df_filtrado["Termino"] >= hoje) & (df_filtrado["Termino"] <= hoje + timedelta(days=30))])
 
     m_col1, m_col2, m_col3, m_col4 = st.columns(4)
-    m_col1.metric("Total de Atividades", total_atividades)
-    m_col2.metric("Atividades Atrasadas", atividades_atrasadas)
-    m_col3.metric("Atividades Urgentes (7 Dias)", atividades_urgentes)
-    m_col4.metric("Atividades Próximas (30 Dias)", atividades_proximas)
+    for column, label, value in (
+        (m_col1, "Total de Atividades", total_atividades),
+        (m_col2, "Atividades Atrasadas", atividades_atrasadas),
+        (m_col3, "Atividades Urgentes (7 Dias)", atividades_urgentes),
+        (m_col4, "Atividades Próximas (30 Dias)", atividades_proximas),
+    ):
+        with column:
+            with st.container(border=True):
+                st.metric(label, value)
 
     st.divider()
 
@@ -102,13 +108,17 @@ def show() -> None:
         hide_index=True,
         width="stretch",
         column_config={
+            "Nome do Projeto": st.column_config.TextColumn("Nome do Projeto", width="medium"),
+            "Atividade": st.column_config.TextColumn("Atividade", width="medium"),
+            "Responsável": st.column_config.TextColumn("Responsável", width="medium"),
             "% Completo": st.column_config.ProgressColumn(
                 "% Completo", 
                 min_value=0, 
                 max_value=100, 
                 format="%.0f%%"
             ),
-            "Fim previsto": st.column_config.TextColumn("Fim previsto")
+            "Fim previsto": st.column_config.TextColumn("Fim previsto", width="small"),
+            "Status Atividade": st.column_config.TextColumn("Status Atividade", width="medium"),
         },
     )
 

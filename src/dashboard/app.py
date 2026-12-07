@@ -10,6 +10,25 @@ st.set_page_config(
     layout="wide",
 )
 
+st.markdown(
+    """
+    <style>
+    [data-testid="stMetricValue"] {
+        font-size: clamp(1.15rem, 1.5vw, 1.65rem);
+    }
+    [data-testid="stMetricLabel"] {
+        font-size: 0.85rem;
+    }
+    div[data-testid="stButton"] > button {
+        border-radius: 8px;
+        font-weight: 600;
+        height: 2.6rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 if 'pagina_atual' not in st.session_state:
     st.session_state.pagina_atual = 'Lista Mestre'
 def navegar_para(pagina):

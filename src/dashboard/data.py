@@ -45,9 +45,17 @@ def _prepare_projects(projects: pd.DataFrame) -> pd.DataFrame:
     prepared = projects.copy()
     prepared["Projeto"] = prepared["Projeto"].astype("string").str.strip()
     prepared["Atividade"] = prepared["Atividade"].astype("string").str.strip()
-    prepared["Recursos"] = prepared["Recursos"].astype("string").fillna("-")
+    prepared["Recursos"] = (
+        prepared["Recursos"]
+        .astype("string")
+        .fillna("-")
+        .replace("Desconhecido (-65535)", "Não atribuído")
+    )
     prepared["Inicio"] = pd.to_datetime(prepared["Inicio"], errors="coerce")
     prepared["Termino"] = pd.to_datetime(prepared["Termino"], errors="coerce")
+    for column in ("Abertura Briefing", "Conclusão Briefing", "Prazo Original"):
+        if column in prepared.columns:
+            prepared[column] = pd.to_datetime(prepared[column], errors="coerce")
     prepared["_percentual"] = _normalize_numeric(prepared["Percentual completo"]).clip(0, 100).fillna(0)
     prepared["_duracao"] = _normalize_numeric(prepared["Duracao (dias)"])
     return prepared
@@ -78,7 +86,23 @@ def _merge_master_list(projects: pd.DataFrame) -> pd.DataFrame:
     master["Abertura Briefing"] = pd.to_datetime(
         master["Data Abertura"], errors="coerce"
     )
-    metadata = master[["Projeto", "Código", "Abertura Briefing"]]
+    metadata_columns = [
+        "Projeto",
+        "Código",
+        "Abertura Briefing",
+        "Mercado",
+        "Marca",
+        "Categoria",
+        "Responsável",
+        "Conclusão Briefing",
+        "Prazo Original",
+    ]
+    for column in metadata_columns:
+        if column not in master.columns:
+            master[column] = pd.NA
+    for column in ("Abertura Briefing", "Conclusão Briefing", "Prazo Original"):
+        master[column] = pd.to_datetime(master[column], errors="coerce")
+    metadata = master[metadata_columns]
     return projects.merge(
         metadata,
         on="Projeto",
@@ -118,6 +142,12 @@ def build_project_overview(projects: pd.DataFrame, today: date | None = None) ->
 
     records: list[dict[str, object]] = []
     for project_name, group in activities.groupby("Projeto", sort=True, dropna=True):
+        def metadata_value(column: str, default: str = "N/D"):
+            if column not in group:
+                return default
+            value = group[column].iloc[0]
+            return default if pd.isna(value) or value == "" else value
+
         durations = group["_duracao"].clip(lower=0)
         if durations.notna().any() and durations.fillna(0).sum() > 0:
             progress = float(
@@ -129,6 +159,16 @@ def build_project_overview(projects: pd.DataFrame, today: date | None = None) ->
 
         start = group["Inicio"].min()
         end = group["Termino"].max()
+        original_deadline = (
+            group["Prazo Original"].iloc[0]
+            if "Prazo Original" in group
+            else pd.NaT
+        )
+        delay = (
+            (end.normalize() - original_deadline.normalize()).days
+            if pd.notna(end) and pd.notna(original_deadline)
+            else pd.NA
+        )
         if progress >= 100:
             status = "Concluído"
         elif pd.notna(end) and end.date() < reference_date:
@@ -147,6 +187,17 @@ def build_project_overview(projects: pd.DataFrame, today: date | None = None) ->
                     if "Abertura Briefing" in group
                     else pd.NaT
                 ),
+                "Mercado": metadata_value("Mercado"),
+                "Marca": metadata_value("Marca"),
+                "Responsável": metadata_value("Responsável"),
+                "Categoria": metadata_value("Categoria"),
+                "Conclusão Briefing": (
+                    group["Conclusão Briefing"].iloc[0]
+                    if "Conclusão Briefing" in group
+                    else pd.NaT
+                ),
+                "Prazo Original": original_deadline,
+                "Desvio": delay,
                 "Início": start,
                 "Término": end,
                 "Atividades": len(group),
@@ -161,6 +212,13 @@ def build_project_overview(projects: pd.DataFrame, today: date | None = None) ->
             "Projeto",
             "Código",
             "Abertura Briefing",
+            "Mercado",
+            "Marca",
+            "Responsável",
+            "Categoria",
+            "Conclusão Briefing",
+            "Prazo Original",
+            "Desvio",
             "Início",
             "Término",
             "Atividades",

@@ -91,11 +91,12 @@ def _previsto_realizado() -> None:
 
     project_names = sorted(comparison["Projeto"].dropna().unique().tolist())
     project_options = ["Todos os projetos", *project_names]
-    selected_project = st.selectbox(
-        "Projeto",
-        project_options,
-        index=1 if project_names else 0,
-    )
+    with st.container(border=True):
+        selected_project = st.selectbox(
+            "Projeto",
+            project_options,
+            index=1 if project_names else 0,
+        )
 
     if selected_project != "Todos os projetos":
         comparison = comparison.loc[comparison["Projeto"] == selected_project]
